@@ -9,6 +9,7 @@ import { authRouter } from './routes/auth.js';
 import { doctorsRouter } from './routes/doctors.js';
 import { assessmentsRouter } from './routes/assessments.js';
 import { consultationsRouter } from './routes/consultations.js';
+import { consultationChatRouter } from './routes/consultationChat.js';
 
 dotenv.config();
 
@@ -37,6 +38,7 @@ app.use('/api/auth', authRouter);
 app.use('/api/doctors', doctorsRouter);
 app.use('/api/assessments', assessmentsRouter);
 app.use('/api/consultations', consultationsRouter);
+app.use('/api/consultation-chat', consultationChatRouter);
 app.use('/api/admin/ai', aiAdminRouter);
 
 // ── 404 fallback ──────────────────────────────────────────────────────────────

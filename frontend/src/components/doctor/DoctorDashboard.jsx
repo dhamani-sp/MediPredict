@@ -8,6 +8,7 @@ import {
 import { useAuth } from '../../context/AuthContext.jsx'
 import { api } from '../../config/api.js'
 import { formatDateTime, timeAgo, capitalize } from '../../utils/helpers.js'
+import ConsultationChat from '../ConsultationChat.jsx'
 
 // ── Status badge ──────────────────────────────────────────────────────────────
 function StatusBadge({ status }) {
@@ -93,7 +94,8 @@ function ConsultCard({
   consult,
   onAccept,
   onDecline,
-  onRead
+  onRead,
+  onChat
 }) {
   const isPending = consult.status === 'pending'
   const isUnread = !consult.read
@@ -291,6 +293,19 @@ function ConsultCard({
             )}
           </div>
         )}
+        {/* Open chat — only for accepted consultations */}
+{consult.status === 'accepted' && (
+  <div style={{ marginTop: 12 }}>
+    <button
+      className="btn btn-primary btn-sm"
+      onClick={() => onChat(consult)}
+      style={{ width: '100%', justifyContent: 'center' }}
+    >
+      <MessageSquare size={15} />
+      Open Chat
+    </button>
+  </div>
+)}
 
         {/* Resolved timestamp */}
         {!isPending &&
@@ -319,6 +334,7 @@ export default function DoctorDashboard({ profile }) {
   const [consultations, setConsultations] = useState([])
   const [filter, setFilter] = useState('all')
   const [loading, setLoading] = useState(true)
+  const [selectedConsultation, setSelectedConsultation] = useState(null)
 
   // ── Fetch consultations from backend ────────────────────────────────────────
   const refresh = useCallback(async () => {
@@ -443,6 +459,14 @@ export default function DoctorDashboard({ profile }) {
           c => c.status === filter
         )
 
+  if (selectedConsultation) {
+  return (
+    <ConsultationChat
+      consultation={selectedConsultation}
+      onBack={() => setSelectedConsultation(null)}
+    />
+  )
+}
   return (
     <div
       style={{
@@ -816,6 +840,7 @@ export default function DoctorDashboard({ profile }) {
                 onAccept={handleAccept}
                 onDecline={handleDecline}
                 onRead={handleRead}
+                onChat={setSelectedConsultation}
               />
             ))}
           </div>

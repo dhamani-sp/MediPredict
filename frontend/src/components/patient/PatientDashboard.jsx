@@ -8,6 +8,7 @@ import { useAuth } from '../../context/AuthContext.jsx'
 import { Assessments } from '../../utils/db.js'
 import { api } from '../../config/api.js'
 import { formatDateTime } from '../../utils/helpers.js'
+import ConsultationChat from '../ConsultationChat.jsx'
 
 // ── Risk level → colour map ─────────────────────────────────────────────────
 const RISK_CFG = {
@@ -112,7 +113,7 @@ function VitalChip({ icon: Icon, label, value }) {
 }
 
 // ── Consultation status card ─────────────────────────────────────────────────
-function ConsultationStatusCard({ consultation, onNavigate }) {
+function ConsultationStatusCard({ consultation, onNavigate, onChat }) {
   if (!consultation) return null
 
   const status = consultation.status?.toLowerCase()
@@ -296,6 +297,16 @@ function ConsultationStatusCard({ consultation, onNavigate }) {
           <Users size={15} />
           View Doctors
         </button>
+                {isAccepted && (
+          <button
+            className="btn btn-primary"
+            onClick={() => onChat(consultation)}
+            style={{ flexShrink: 0 }}
+          >
+            <MessageSquare size={15} />
+            Open Chat
+          </button>
+        )}
       </div>
     </div>
   )
@@ -317,6 +328,7 @@ export default function PatientDashboard({ onNewScreening, onNavigate }) {
   // ── Consultation state ────────────────────────────────────────────────────
   const [consultations, setConsultations] = useState([])
   const [consultationLoading, setConsultationLoading] = useState(true)
+  const [selectedConsultation, setSelectedConsultation] = useState(null)
 
   // Fetch real consultation data from PostgreSQL backend
   useEffect(() => {
@@ -385,6 +397,14 @@ export default function PatientDashboard({ onNewScreening, onNavigate }) {
     )
 
   const cfg = riskCfg(riskLevel)
+  if (selectedConsultation) {
+  return (
+    <ConsultationChat
+      consultation={selectedConsultation}
+      onBack={() => setSelectedConsultation(null)}
+    />
+  )
+}
 
   return (
     <div
@@ -466,6 +486,7 @@ export default function PatientDashboard({ onNewScreening, onNavigate }) {
         <ConsultationStatusCard
           consultation={latestConsultation}
           onNavigate={onNavigate}
+          onChat={setSelectedConsultation}
         />
       )}
 
