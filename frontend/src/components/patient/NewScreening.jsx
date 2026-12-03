@@ -2,10 +2,11 @@ import React, { useState } from 'react'
 import {
   Stethoscope, Activity, Thermometer, Scale, Ruler,
   Heart, AlertCircle, ChevronRight, RotateCcw,
-  CheckCircle, AlertTriangle, ShieldAlert, TrendingUp
+  CheckCircle, AlertTriangle, ShieldAlert, TrendingUp, Star
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { Assessments } from '../../utils/db.js'
+import { api } from '../../config/api.js'
 
 // ── Symptom options ──────────────────────────────────────────────────────────
 const SYMPTOM_OPTIONS = [
@@ -128,8 +129,173 @@ function IssueCard({ issue }) {
   )
 }
 
+function AssessmentFeedback({ assessmentId }) {
+  const [rating, setRating] = useState(0)
+  const [easy, setEasy] = useState(null)
+  const [helpful, setHelpful] = useState(null)
+  const [comments, setComments] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [submitted, setSubmitted] = useState(false)
+  const [error, setError] = useState('')
+
+  async function handleSubmit(e) {
+    e.preventDefault()
+
+    if (!rating || easy === null || helpful === null) {
+      setError('Please provide a rating and answer both questions.')
+      return
+    }
+
+    try {
+      setSubmitting(true)
+      setError('')
+
+      await api.post('/api/feedback/assessment', {
+        assessment_id: assessmentId,
+        rating,
+        easy_to_understand: easy,
+        result_helpful: helpful,
+        comments
+      })
+
+      setSubmitted(true)
+    } catch (err) {
+      setError(err.message || 'Unable to submit feedback.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  if (submitted) {
+    return (
+      <div className="card" style={{ textAlign: 'center' }}>
+        <CheckCircle size={28} color="var(--color-success)" />
+        <h3>Thank you for your feedback!</h3>
+        <p style={{ color: 'var(--color-text-muted)' }}>
+          Your response has been submitted successfully.
+        </p>
+      </div>
+    )
+  }
+
+  function Question({ label, value, onChange }) {
+    return (
+      <div style={{ marginBottom: 16 }}>
+        <strong>{label}</strong>
+        <div style={{ display: 'flex', gap: 10, marginTop: 9 }}>
+          {[
+            { label: 'Yes', answer: true },
+            { label: 'No', answer: false }
+          ].map(option => (
+            <button
+              key={option.label}
+              type="button"
+              className={
+                value === option.answer
+                  ? 'btn btn-primary btn-sm'
+                  : 'btn btn-ghost btn-sm'
+              }
+              onClick={() => onChange(option.answer)}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="card">
+      <h2 style={{ fontWeight: 700, fontSize: '1.1rem', marginBottom: 8 }}>
+        Share Your Feedback
+      </h2>
+
+      <p style={{ color: 'var(--color-text-muted)', fontSize: '.9rem' }}>
+        Help us improve your health assessment experience.
+      </p>
+
+      <form onSubmit={handleSubmit}>
+        <div style={{ margin: '18px 0' }}>
+          <strong>How would you rate this assessment?</strong>
+
+          <div style={{ display: 'flex', gap: 9, marginTop: 10 }}>
+            {[1, 2, 3, 4, 5].map(value => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => setRating(value)}
+                aria-label={`Rate ${value} out of 5`}
+                style={{
+                  border: 'none',
+                  background: 'transparent',
+                  cursor: 'pointer',
+                  color: value <= rating ? '#E5A000' : 'var(--color-border)',
+                  padding: 2
+                }}
+              >
+                <Star
+                  size={28}
+                  fill={value <= rating ? 'currentColor' : 'none'}
+                />
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <Question
+          label="Was the assessment easy to understand?"
+          value={easy}
+          onChange={setEasy}
+        />
+
+        <Question
+          label="Was the result helpful?"
+          value={helpful}
+          onChange={setHelpful}
+        />
+
+        <div style={{ marginBottom: 16 }}>
+          <strong>Additional comments (optional)</strong>
+          <textarea
+            value={comments}
+            onChange={e => setComments(e.target.value)}
+            maxLength={2000}
+            rows={3}
+            placeholder="Tell us about your experience..."
+            style={{
+              width: '100%',
+              boxSizing: 'border-box',
+              marginTop: 9,
+              padding: 12,
+              borderRadius: 10,
+              border: '1px solid var(--color-border)',
+              background: 'var(--color-bg)',
+              color: 'var(--color-text)'
+            }}
+          />
+        </div>
+
+        {error && (
+          <p style={{ color: 'var(--color-danger)', fontSize: '.85rem' }}>
+            {error}
+          </p>
+        )}
+
+        <button
+          type="submit"
+          className="btn btn-primary"
+          disabled={submitting}
+        >
+          {submitting ? 'Submitting...' : 'Submit Feedback'}
+        </button>
+      </form>
+    </div>
+  )
+}
+
 // ── Results dashboard ────────────────────────────────────────────────────────
-function ResultsDashboard({ result, onReset }) {
+function ResultsDashboard({ result, onReset, assessmentId }) {
   const cfg = RISK_CONFIG[result.riskLevel] || RISK_CONFIG.LOW
   const isCritical = result.riskLevel === 'CRITICAL'
   const isHighPlus = ['CRITICAL', 'VERY_HIGH', 'HIGH'].includes(result.riskLevel)
@@ -254,6 +420,8 @@ function ResultsDashboard({ result, onReset }) {
         purposes only. It does not constitute a medical diagnosis. Always consult a qualified
         healthcare professional for medical advice, diagnosis, or treatment.
       </div>
+      {/* Assessment feedback */}
+      <AssessmentFeedback assessmentId={assessmentId} />
 
       <div style={{ paddingBottom: 8 }}>
         <button className="btn btn-primary" onClick={onReset}>
@@ -274,6 +442,7 @@ export default function NewScreening() {
   const [serverError, setServerError] = useState('')
   const [loading, setLoading]         = useState(false)
   const [result, setResult]           = useState(null)
+  const [assessmentId, setAssessmentId] = useState(null)
 
   function handleChange(e) {
     const { name, value } = e.target
@@ -318,7 +487,7 @@ export default function NewScreening() {
       }
 
       // Save to history
-      Assessments.create({
+      const savedAssessment = Assessments.create({
         user_id: user.id,
         vitals: data.inputSnapshot,
         symptoms: form.symptoms,
@@ -341,6 +510,7 @@ export default function NewScreening() {
           })),
         },
       })
+      setAssessmentId(savedAssessment.id)
 
       setResult(data)
     } catch {
@@ -358,7 +528,15 @@ export default function NewScreening() {
   }
 
   // Show results dashboard
-  if (result) return <ResultsDashboard result={result} onReset={handleReset} />
+  if (result) {
+  return (
+    <ResultsDashboard
+      result={result}
+      onReset={handleReset}
+      assessmentId={assessmentId}
+    />
+  )
+}
 
   // ── Form ──────────────────────────────────────────────────────────────────
   return (
