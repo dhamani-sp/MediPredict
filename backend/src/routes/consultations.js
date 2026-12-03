@@ -255,3 +255,71 @@ RETURNING *
         }
     }
 )
+
+
+// ─────────────────────────────────────────────
+// PATIENT: End an accepted consultation
+// PATCH /api/consultations/:id/complete
+// ─────────────────────────────────────────────
+
+consultationsRouter.patch('/:id/complete', requireAuth, async (req, res) => {
+    try {
+        if (req.user.role !== 'patient') {
+            return res.status(403).json({
+                error: 'Only the patient can end a consultation.'
+            })
+        }
+
+        const result = await pool.query(
+            `UPDATE consultations
+             SET status = 'completed', updated_at = NOW()
+             WHERE id = $1
+               AND patient_id = $2
+               AND status = 'accepted'
+               AND EXISTS (
+                   SELECT 1
+                   FROM consultation_messages
+                   WHERE consultation_id = consultations.id
+                     AND sender_id = $2
+                     AND sender_role = 'patient'
+               )
+             RETURNING *`,
+            [req.params.id, req.user.id]
+        )
+
+        if (!result.rows.length) {
+            const check = await pool.query(
+                `SELECT id, patient_id, status
+                 FROM consultations
+                 WHERE id = $1`,
+                [req.params.id]
+            )
+
+            if (!check.rows.length) {
+                return res.status(404).json({
+                    error: 'Consultation not found.'
+                })
+            }
+
+            if (check.rows[0].patient_id !== req.user.id) {
+                return res.status(403).json({
+                    error: 'You do not own this consultation.'
+                })
+            }
+
+            return res.status(400).json({
+                error: 'Consultation cannot be ended. Make sure it is accepted and you have sent at least one message.'
+            })
+        }
+
+        res.json({
+            message: 'Consultation completed successfully.',
+            consultation: result.rows[0]
+        })
+    } catch (err) {
+        console.error('Complete consultation error:', err)
+        res.status(500).json({
+            error: 'Unable to complete consultation.'
+        })
+    }
+})

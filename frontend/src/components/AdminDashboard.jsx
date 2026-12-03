@@ -44,6 +44,12 @@ export default function AdminDashboard() {
 
   const [retraining, setRetraining] = useState(false)
   const [retrainMessage, setRetrainMessage] = useState('')
+  const [feedback, setFeedback] = useState({
+  assessmentFeedback: [],
+  consultationFeedback: []
+})
+const [loadingFeedback, setLoadingFeedback] = useState(false)
+const [feedbackError, setFeedbackError] = useState('')
 
   const adminUser = (() => {
     try {
@@ -177,6 +183,29 @@ export default function AdminDashboard() {
     }
   }
 
+// ---------------------------------------------------------------------------
+// Feedback
+// ---------------------------------------------------------------------------
+
+async function loadFeedback() {
+  try {
+    setLoadingFeedback(true)
+    setFeedbackError('')
+
+    const response = await api.get('/api/admin/feedback')
+
+    setFeedback({
+      assessmentFeedback: response.assessmentFeedback || [],
+      consultationFeedback: response.consultationFeedback || []
+    })
+  } catch (error) {
+    console.error(error)
+    setFeedbackError(error.message || 'Failed to load feedback.')
+  } finally {
+    setLoadingFeedback(false)
+  }
+}
+
   // ---------------------------------------------------------------------------
   // Initial load
   // ---------------------------------------------------------------------------
@@ -185,6 +214,7 @@ export default function AdminDashboard() {
     loadDoctors()
     loadAIStatus()
     loadDataset()
+    loadFeedback()
   }, [])
 
   // ---------------------------------------------------------------------------
@@ -298,6 +328,7 @@ export default function AdminDashboard() {
           ['doctors', '👨‍⚕️ Doctors'],
           ['ai', '🤖 AI Model'],
           ['dataset', '📊 Dataset'],
+          ['feedback', '💬 Feedback'],
         ].map(([key, label]) => (
           <button
             key={key}
@@ -1117,6 +1148,163 @@ export default function AdminDashboard() {
             )}
           </>
         )}
+      
+      
+{/* ================================================================ */}
+{/* FEEDBACK */}
+{/* ================================================================ */}
+
+{activeTab === 'feedback' && (
+  <>
+    <div style={{
+      display: 'flex',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      flexWrap: 'wrap',
+      gap: 12
+    }}>
+      <div>
+        <h2>User Feedback</h2>
+        <p style={{ color: '#6b7280' }}>
+          Review patient assessment feedback and consultation experiences.
+        </p>
+      </div>
+
+      <button
+        onClick={loadFeedback}
+        disabled={loadingFeedback}
+        style={{
+          padding: '9px 16px',
+          border: '1px solid #2563eb',
+          background: '#ffffff',
+          color: '#2563eb',
+          borderRadius: '7px',
+          cursor: 'pointer',
+          fontWeight: 600
+        }}
+      >
+        {loadingFeedback ? 'Refreshing...' : 'Refresh Feedback'}
+      </button>
+    </div>
+
+    {loadingFeedback && <p>Loading feedback...</p>}
+
+    {feedbackError && (
+      <p style={{ color: '#dc2626' }}>{feedbackError}</p>
+    )}
+
+    {!loadingFeedback && !feedbackError && (
+      <>
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+          gap: 20,
+          margin: '24px 0'
+        }}>
+          <div style={{
+            background: '#ffffff',
+            padding: 22,
+            borderRadius: 10,
+            border: '1px solid #e5e7eb'
+          }}>
+            <div style={{ color: '#6b7280' }}>Assessment Responses</div>
+            <strong style={{ fontSize: 30 }}>
+              {feedback.assessmentFeedback.length}
+            </strong>
+          </div>
+
+          <div style={{
+            background: '#ffffff',
+            padding: 22,
+            borderRadius: 10,
+            border: '1px solid #e5e7eb'
+          }}>
+            <div style={{ color: '#6b7280' }}>Consultation Responses</div>
+            <strong style={{ fontSize: 30 }}>
+              {feedback.consultationFeedback.length}
+            </strong>
+          </div>
+        </div>
+
+        <h3>Assessment Feedback</h3>
+
+        {feedback.assessmentFeedback.length === 0 ? (
+          <p>No assessment feedback submitted yet.</p>
+        ) : (
+          <div style={{ display: 'grid', gap: 14 }}>
+            {feedback.assessmentFeedback.map(item => (
+              <div key={item.id} style={{
+                background: '#ffffff',
+                padding: 20,
+                border: '1px solid #e5e7eb',
+                borderRadius: 10
+              }}>
+                <strong>{item.patient_name}</strong>
+                <p>Rating: {'⭐'.repeat(item.rating)} ({item.rating}/5)</p>
+                <p>Easy to understand: {item.easy_to_understand ? 'Yes' : 'No'}</p>
+                <p>Result helpful: {item.result_helpful ? 'Yes' : 'No'}</p>
+                <p>Comments: {item.comments || 'No comments'}</p>
+                <small style={{ color: '#6b7280' }}>
+                  Submitted: {formatDate(item.created_at)}
+                </small>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <h3 style={{ marginTop: 32 }}>Consultation Feedback</h3>
+
+        {feedback.consultationFeedback.length === 0 ? (
+          <p>No consultation feedback submitted yet.</p>
+        ) : (
+          <div style={{ display: 'grid', gap: 14 }}>
+            {feedback.consultationFeedback.map(item => (
+              <div key={item.id} style={{
+                background: '#ffffff',
+                padding: 20,
+                border: '1px solid #e5e7eb',
+                borderRadius: 10
+              }}>
+                <strong>{item.submitter_name}</strong>
+
+                <span style={{
+                  marginLeft: 10,
+                  padding: '4px 9px',
+                  borderRadius: 15,
+                  background: '#eef2ff',
+                  color: '#4338ca',
+                  fontSize: 12
+                }}>
+                  {item.submitter_role}
+                </span>
+
+                <p>Patient: {item.consultation_patient_name}</p>
+                <p>Rating: {'⭐'.repeat(item.rating)} ({item.rating}/5)</p>
+                <p>
+                  {item.submitter_role === 'patient'
+                    ? 'Doctor helpful'
+                    : 'Patient concern clearly communicated'}:
+                  {' '}{item.question_one ? 'Yes' : 'No'}
+                </p>
+                <p>
+                  {item.submitter_role === 'patient'
+                    ? 'Concerns addressed'
+                    : 'Consultation smooth and productive'}:
+                  {' '}{item.question_two ? 'Yes' : 'No'}
+                </p>
+                <p>Comments: {item.comments || 'No comments'}</p>
+                <small style={{ color: '#6b7280' }}>
+                  Submitted: {formatDate(item.created_at)}
+                </small>
+              </div>
+            ))}
+          </div>
+        )}
+      </>
+    )}
+  </>
+)}
+
       </main>
     </div>
   )

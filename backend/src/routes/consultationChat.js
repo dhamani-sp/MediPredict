@@ -2,11 +2,11 @@
 /**
  * consultationChat.js
  *
- * GET  /api/consultation-chat/:consultationId
- * POST /api/consultation-chat/:consultationId
+ * GET   /api/consultation-chat/:consultationId
+ * POST  /api/consultation-chat/:consultationId
  *
- * Only the patient and assigned doctor can access an
- * accepted consultation's conversation.
+ * Patient and assigned doctor can read accepted or completed chats.
+ * Only accepted consultations allow new messages.
  */
 
 import { Router } from 'express'
@@ -15,7 +15,7 @@ import { requireAuth } from '../middleware/auth.js'
 
 export const consultationChatRouter = Router()
 
-// Check whether the logged-in user belongs to this consultation
+// Check whether the logged-in user belongs to this consultation.
 async function checkConsultationAccess(consultationId, user) {
   const result = await pool.query(
     `SELECT id, patient_id, doctor_user_id, status
@@ -42,14 +42,14 @@ async function checkConsultationAccess(consultationId, user) {
     return { allowed: false, status: 403 }
   }
 
-  if (consultation.status !== 'accepted') {
+  if (!['accepted', 'completed'].includes(consultation.status)) {
     return { allowed: false, status: 403 }
   }
 
   return { allowed: true, consultation }
 }
 
-// GET conversation messages
+// GET conversation messages and consultation information.
 consultationChatRouter.get(
   '/:consultationId',
   requireAuth,
@@ -68,28 +68,57 @@ consultationChatRouter.get(
 
       const result = await pool.query(
         `SELECT
-    m.id,
-    m.consultation_id,
-    m.sender_id,
-    m.sender_role,
-    m.message,
-    m.created_at,
-    CASE
-        WHEN m.sender_role = 'doctor' THEN dp.full_name
-        WHEN m.sender_role = 'patient' THEN c.patient_name
-        ELSE u.username
-    END AS sender_name
-FROM consultation_messages m
-JOIN users u ON u.id = m.sender_id
-JOIN consultations c ON c.id = m.consultation_id
-LEFT JOIN doctor_profiles dp
-    ON dp.user_id = m.sender_id
-WHERE m.consultation_id = $1
-ORDER BY m.created_at ASC`,
+          m.id,
+          m.consultation_id,
+          m.sender_id,
+          m.sender_role,
+          m.message,
+          m.created_at,
+          CASE
+            WHEN m.sender_role = 'doctor' THEN dp.full_name
+            WHEN m.sender_role = 'patient' THEN c.patient_name
+            ELSE u.username
+          END AS sender_name
+         FROM consultation_messages m
+         JOIN users u ON u.id = m.sender_id
+         JOIN consultations c ON c.id = m.consultation_id
+         LEFT JOIN doctor_profiles dp ON dp.user_id = m.sender_id
+         WHERE m.consultation_id = $1
+         ORDER BY m.created_at ASC`,
         [req.params.consultationId]
       )
 
-      return res.json({ messages: result.rows })
+      const patientMessageResult = await pool.query(
+        `SELECT EXISTS (
+           SELECT 1
+           FROM consultation_messages
+           WHERE consultation_id = $1
+             AND sender_role = 'patient'
+         ) AS patient_has_messaged`,
+        [req.params.consultationId]
+      )
+
+      const feedbackResult = await pool.query(
+        `SELECT EXISTS (
+           SELECT 1
+           FROM consultation_ratings
+           WHERE consultation_id = $1
+             AND submitter_id = $2
+         ) AS feedback_submitted`,
+        [req.params.consultationId, req.user.id]
+      )
+
+      return res.json({
+        messages: result.rows,
+        consultation: {
+          id: access.consultation.id,
+          status: access.consultation.status,
+          patientHasMessaged:
+            patientMessageResult.rows[0].patient_has_messaged,
+          feedbackSubmitted:
+            feedbackResult.rows[0].feedback_submitted
+        }
+      })
     } catch (err) {
       console.error('[consultation chat GET]', err)
       return res.status(500).json({
@@ -99,7 +128,7 @@ ORDER BY m.created_at ASC`,
   }
 )
 
-// POST a new message
+// POST a new message. Completed consultations are read-only.
 consultationChatRouter.post(
   '/:consultationId',
   requireAuth,
@@ -133,6 +162,12 @@ consultationChatRouter.post(
       if (!access.allowed) {
         return res.status(access.status).json({
           error: 'You cannot send messages in this conversation.'
+        })
+      }
+
+      if (access.consultation.status !== 'accepted') {
+        return res.status(403).json({
+          error: 'This consultation has ended. The chat is now read-only.'
         })
       }
 
